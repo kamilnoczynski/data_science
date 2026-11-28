@@ -1,0 +1,40 @@
+name: PR static checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-static-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: >-
+          ${{ github.event.pull_request.user.login == 'kamil-homelab-pr-publisher[bot]'
+              && github.event.pull_request.head.repo.full_name == github.repository
+              && format('Check patch whitespace for T3 PR #{0}', github.event.pull_request.number)
+              || 'Check patch whitespace' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git diff --check "$BASE_SHA...$HEAD_SHA"
+      - name: Limit the pilot to README.md
+        if: startsWith(github.head_ref, 'review/issue-') && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA")" = "README.md"
